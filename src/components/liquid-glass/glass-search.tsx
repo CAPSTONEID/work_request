@@ -558,7 +558,7 @@ export function GlassSearch({
       onPointerLeave={() => setHovered(false)}
       data-glass-arrive={arrive ? '' : undefined}
       style={arrive ? ({ '--glass-search-from': SEARCH.arriveScale, '--glass-search-ms': `${SEARCH.arriveMs}ms` } as CSSProperties) : undefined}
-      className={`relative h-12 w-80 max-w-full ${open || leaving ? 'z-20' : ''} ${className}`}
+      className={`relative h-12 max-w-full ${field ? 'w-full' : `w-80 ${className}`} ${open || leaving ? 'z-20' : ''}`} // patched(field): in field mode `className` styles the flat bar (the host) instead of the root
     >
       {arrive && (
         <style href="liquid-glass-search" precedence="default">
@@ -570,13 +570,14 @@ export function GlassSearch({
         data-glass-host=""
         data-state={open ? 'open' : 'closed'}
         onPointerDown={onPointerDown}
-        className={`group/glass absolute inset-x-0 top-0 h-12 cursor-text rounded-[24px] text-[16px] ${fallback[material]}`}
+        className={`group/glass absolute inset-x-0 top-0 h-12 cursor-text ${field ? `text-[16px] text-neutral-900 ${className}` /* patched(field): flat bar, no WebGL */ : `rounded-[24px] text-[16px] ${fallback[material]}`}`}
       >
         {/* The glass layer must be the host's first child. It is shaded for the field's height, however far it has opened. */}
-        <GlassLayer material={material} tint={tint} blur={blur} swell={false} droplet={apart ? 'apart' : 'merged'} restHeight={HEIGHT} optics={glass} />
+        {/* patched(field): no WebGL surface in field mode */}
+        {!field && <GlassLayer material={material} tint={tint} blur={blur} swell={false} droplet={apart ? 'apart' : 'merged'} restHeight={HEIGHT} optics={glass} />}
         <div ref={clip} className="absolute inset-x-0 top-0 h-12 overflow-hidden rounded-[inherit]">
           <div className="flex h-12 items-center gap-2.5 pl-4 transition-[padding] ease-[cubic-bezier(.2,.8,.2,1)] motion-reduce:transition-none" style={{ paddingRight: apart ? room + 8 : 14, transitionDuration: `${apart ? time.rowMs : time.rowBackMs}ms` }}>
-            <Lens />
+            {!field && <Lens />}{/* patched(field): no magnifier icon */}
             {chosen && (
               <button
                 type="button"
@@ -600,7 +601,7 @@ export function GlassSearch({
                 autoCorrect="off"
                 spellCheck={false}
                 enterKeyHint="search"
-                className="relative h-full w-full bg-transparent font-medium outline-none placeholder:text-transparent"
+                className={`relative h-full w-full bg-transparent outline-none placeholder:text-transparent ${field ? 'font-normal' : 'font-medium'}`} // patched(field)
               />
               {/* The placeholder, drawn here: still while it fits, flowing without end (two copies, sliding by one) while it does not. */}
               {placeholder && (
@@ -630,7 +631,7 @@ export function GlassSearch({
               )}
             </div>
             {/* The best match's icon, at the field's end once the field has it back. */}
-            {open && top && !melting && (
+            {open && top && !melting && !field /* patched(field): no icon */ && (
               <span key={top.key} aria-hidden className="grid size-6 shrink-0 place-items-center [&_svg]:size-5">
                 {top.item.icon ?? top.layer.icon}
               </span>

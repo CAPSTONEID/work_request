@@ -9,4 +9,6 @@ html {
   /* 회색 바탕 + 격자는 App에서 그린다 (html은 같은 회색으로 맞춤) */
   background: #e9eaec;
   color: #1c1c28;
+  /* 모바일 터치 시 사각형 하이라이트가 둥근 탭·버튼 위에 깔리지 않게 끈다 (키보드 포커스 링은 유지) */
+  -webkit-tap-highlight-color: transparent;
 }

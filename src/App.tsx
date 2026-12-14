@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore } from 'react'
-import { CheckCircle2, ChevronDown, FileUp, Globe, KeyRound, User, X } from 'lucide-react'
+import { CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, FileUp, Globe, KeyRound, User, X } from 'lucide-react'
 
 import { GlassButton } from '@/components/liquid-glass/glass-button'
 import { GlassDateReel } from '@/components/liquid-glass/glass-date-reel'
@@ -63,15 +63,12 @@ const SEARCH_LAYERS: Record<string, GlassSearchLayer[]> = {
 const pad = (n: number) => String(n).padStart(2, '0')
 const toIso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 const today = toIso(new Date())
-// YYYY-MM-DD (요일) — 로컬 날짜로 만들어 UTC 밀림을 피한다
-function withWeekday(iso: string) {
-  const [y, m, d] = iso.split('-').map(Number)
-  return `${iso} (${new Date(y, m - 1, d).toLocaleDateString('ko-KR', { weekday: 'short' })})`
-}
 const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)}MB`
 
 const glassCard = 'rounded-[28px] border border-white/60 bg-white/40 shadow-[0_8px_40px_rgba(80,70,160,0.15)] backdrop-blur-2xl'
-const glassText = 'w-full rounded-3xl border border-white/60 bg-white/45 px-4 py-3 text-[16px] text-neutral-900 shadow-sm backdrop-blur-xl outline-none placeholder:text-neutral-500 focus-visible:ring-2 focus-visible:ring-[#3291FF]'
+// 단문 입력(GlassSearch field 모드)과 textarea가 함께 쓰는 납작한 글라스 스타일
+const fieldLook = 'rounded-3xl border border-white/70 bg-linear-to-b from-white/70 to-white/35 backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.9),inset_0_-1px_0_rgba(0,0,0,0.04)] focus-within:ring-2 focus-within:ring-[#3291FF]'
+const glassText = `w-full ${fieldLook} px-4 py-3 text-[16px] text-neutral-900 outline-none placeholder:text-neutral-500`
 
 function Field({ label, required, error, children }: { label: string; required?: boolean; error?: string; children: React.ReactNode }) {
   const numbered = /^(\d+\.)\s+(.*)$/.exec(label)
@@ -106,6 +103,67 @@ function useIsWide() {
   )
 }
 
+// 달력 (읽기 쉬운 월 보기). 릴과 같은 dueDate를 공유하므로 서로 따라간다
+function DueCalendar({ value, onPick }: { value: string; onPick: (iso: string) => void }) {
+  const [view, setView] = useState(value.slice(0, 7))
+  const [seen, setSeen] = useState(value)
+  // 릴이나 클릭으로 값이 바뀌면 달력도 그 달로 이동 (렌더 중 상태 보정)
+  if (seen !== value) {
+    setSeen(value)
+    setView(value.slice(0, 7))
+  }
+  const [y, m] = view.split('-').map(Number)
+  const first = new Date(y, m - 1, 1).getDay()
+  const days = new Date(y, m, 0).getDate()
+  const move = (delta: number) => {
+    const d = new Date(y, m - 1 + delta, 1)
+    setView(`${d.getFullYear()}-${pad(d.getMonth() + 1)}`)
+  }
+  const nav = 'grid size-6 place-items-center rounded-full outline-none hover:bg-black/10 focus-visible:ring-2 focus-visible:ring-[#3291FF] disabled:opacity-30 disabled:hover:bg-transparent'
+  return (
+    <div className="min-w-0 flex-1 select-none">
+      <div className="mb-1 flex items-center justify-between">
+        <button type="button" aria-label="이전 달" className={nav} disabled={view <= today.slice(0, 7)} onClick={() => move(-1)}>
+          <ChevronLeft className="size-4" />
+        </button>
+        <span className="text-xs font-semibold text-neutral-800">{y}년 {m}월</span>
+        <button type="button" aria-label="다음 달" className={nav} onClick={() => move(1)}>
+          <ChevronRight className="size-4" />
+        </button>
+      </div>
+      <div className="grid grid-cols-7 text-center text-[11px]">
+        {['일', '월', '화', '수', '목', '금', '토'].map((w, i) => (
+          <span key={w} className={`py-0.5 font-medium ${i === 0 ? 'text-rose-500' : i === 6 ? 'text-blue-500' : 'text-neutral-500'}`}>{w}</span>
+        ))}
+        {Array.from({ length: first }, (_, i) => <span key={`b${i}`} />)}
+        {Array.from({ length: days }, (_, i) => {
+          const d = i + 1
+          const iso = `${view}-${pad(d)}`
+          const dow = (first + i) % 7
+          const past = iso < today
+          const picked = iso === value
+          const date = new Date(y, m - 1, d)
+          return (
+            <button
+              key={iso}
+              type="button"
+              disabled={past}
+              aria-label={`${y}년 ${m}월 ${d}일 ${date.toLocaleDateString('ko-KR', { weekday: 'long' })}`}
+              aria-pressed={picked}
+              onClick={() => onPick(iso)}
+              className={`mx-auto grid size-[22px] place-items-center rounded-full text-xs tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-[#3291FF] ${
+                picked ? 'bg-neutral-900 font-semibold text-white' : `${dow === 0 ? 'text-rose-500' : dow === 6 ? 'text-blue-500' : 'text-neutral-800'} hover:bg-black/10`
+              } ${iso === today && !picked ? 'ring-1 ring-neutral-500' : ''} ${past ? 'cursor-not-allowed opacity-30 hover:bg-transparent' : ''}`}
+            >
+              {d}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 // 번호 배지 + 제목이 달린 섹션
 function Section({ n, title, className = '', children }: { n: string; title: string; className?: string; children: React.ReactNode }) {
   return (
@@ -124,7 +182,7 @@ function ShortField({ label, layers, onChange, placeholder }: { label: string; l
   return (
     <GlassSearch
       field
-      className="!w-full"
+      className={fieldLook}
       label={label}
       placeholder={placeholder ?? label}
       layers={layers}
@@ -141,7 +199,8 @@ function Dropdown({ value, options, onSelect, label, separatorBefore }: { value:
         <span className={value ? '' : 'text-neutral-500'}>{value || '선택하세요'}</span>
         <ChevronDown />
       </GlassDropdownMenuTrigger>
-      <GlassDropdownMenuContent align="start">
+      {/* 메뉴 폭 = 트리거 폭 (UI SDK가 넘겨주는 --anchor-width) */}
+      <GlassDropdownMenuContent align="start" className="w-(--anchor-width)">
         {options.flatMap((o) => [
           ...(o === separatorBefore ? [<GlassDropdownMenuSeparator key={`sep-${o}`} />] : []),
           <GlassDropdownMenuItem key={o} onSelect={() => onSelect(o)}>
@@ -261,9 +320,9 @@ function RequestForm({ onDone }: { onDone: () => void }) {
 
         <Section n="03" title="일정" className="order-3">
           <Field label="완료 희망일자" required error={errors.dueDate}>
-            <div className="flex w-full flex-col items-center gap-3 lg:items-start">
-              <GlassDateReel mode="date" locale="ko-KR" min={today} value={dueDate} onValueChange={(v) => setDueDate(v ?? '')} aria-label="완료 희망일자" />
-              {dueDate && <span className="px-2 text-[15px] font-medium text-neutral-800">{withWeekday(dueDate)}</span>}
+            <div className={`${glassCard} flex items-start gap-2 p-2`}>
+              <GlassDateReel className="shrink-0" mode="date" locale="ko-KR" min={today} value={dueDate} onValueChange={(v) => setDueDate(v ?? '')} aria-label="완료 희망일자" />
+              <DueCalendar value={dueDate} onPick={setDueDate} />
             </div>
           </Field>
         </Section>
