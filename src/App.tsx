@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { CheckCircle2, ChevronDown, FileUp, Globe, KeyRound, User, X } from 'lucide-react'
 
 import { GlassButton } from '@/components/liquid-glass/glass-button'
@@ -74,15 +74,48 @@ const glassCard = 'rounded-[28px] border border-white/60 bg-white/40 shadow-[0_8
 const glassText = 'w-full rounded-3xl border border-white/60 bg-white/45 px-4 py-3 text-[16px] text-neutral-900 shadow-sm backdrop-blur-xl outline-none placeholder:text-neutral-500 focus-visible:ring-2 focus-visible:ring-[#3291FF]'
 
 function Field({ label, required, error, children }: { label: string; required?: boolean; error?: string; children: React.ReactNode }) {
+  const numbered = /^(\d+\.)\s+(.*)$/.exec(label)
   return (
     <div className="flex flex-col gap-2">
-      <div className="text-[15px] font-semibold text-neutral-800">
-        {label}
-        {required && <span className="ml-1 text-rose-500">*</span>}
+      {/* "1. ..." 같은 번호 라벨은 줄바꿈 시 번호 뒤 첫 글자 위치에 맞춰 들여쓴다 */}
+      <div className="flex gap-1 text-[15px] font-semibold text-neutral-800">
+        {numbered && <span className="shrink-0">{numbered[1]}</span>}
+        <span>
+          {numbered ? numbered[2] : label}
+          {required && <span className="ml-1 text-rose-500">*</span>}
+        </span>
       </div>
       {children}
       {error && <p role="alert" className="text-sm text-rose-600">{error}</p>}
     </div>
+  )
+}
+
+// 레이아웃 전환은 CSS(lg:)로 하고, 이 훅은 GlassTabs의 orientation prop만 바꾼다 (트리는 그대로)
+// 가로 탭은 라벨 3개가 한 줄에 들어갈 만큼 넓을 때(1200px+)만 쓴다. 1024~1199는 레이아웃은 PC, 탭만 세로
+const WIDE = '(min-width:1200px)'
+function useIsWide() {
+  return useSyncExternalStore(
+    (cb) => {
+      const m = matchMedia(WIDE)
+      m.addEventListener('change', cb)
+      return () => m.removeEventListener('change', cb)
+    },
+    () => matchMedia(WIDE).matches,
+    () => false,
+  )
+}
+
+// 번호 배지 + 제목이 달린 섹션
+function Section({ n, title, className = '', children }: { n: string; title: string; className?: string; children: React.ReactNode }) {
+  return (
+    <section className={`flex flex-col gap-5 ${className}`}>
+      <h2 className="flex items-center gap-2.5 text-[17px] font-bold text-neutral-900">
+        <span className="grid h-6 min-w-6 place-items-center rounded-full bg-neutral-900 px-1.5 text-xs font-semibold text-white">{n}</span>
+        {title}
+      </h2>
+      {children}
+    </section>
   )
 }
 
@@ -208,91 +241,97 @@ function RequestForm({ onDone }: { onDone: () => void }) {
   }
 
   const shown = values[tab] as Record<string, string>
+  const isWide = useIsWide()
 
+  // 좌/우 래퍼는 모바일에서 contents라 자식들이 한 열로 합쳐지고 order로 순서를 맞춘다 (같은 트리, CSS만 전환)
   return (
-    <div className="flex flex-col gap-7">
-      <Field label="이름" required error={errors.name}>
-        <ShortField label="이름" placeholder="이름을 입력하세요" layers={SEARCH_LAYERS.name} onChange={setName} />
-      </Field>
+    <div className="flex flex-col gap-8 lg:grid lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)] lg:gap-10">
+      <div className="contents lg:sticky lg:top-8 lg:flex lg:flex-col lg:gap-8 lg:self-start">
+        <Section n="01" title="요청 정보" className="order-1">
+          <Field label="이름" required error={errors.name}>
+            <ShortField label="이름" placeholder="이름을 입력하세요" layers={SEARCH_LAYERS.name} onChange={setName} />
+          </Field>
+          <Field label="요청부서" required error={errors.department}>
+            <Dropdown label="요청부서" value={department} options={DEPARTMENTS} onSelect={setDepartment} separatorBefore="기타" />
+          </Field>
+          <Field label="요청내용" required error={errors.requestType}>
+            <Dropdown label="요청내용" value={requestType} options={REQUEST_TYPES} onSelect={pickType} separatorBefore="기타" />
+          </Field>
+        </Section>
 
-      <Field label="요청부서" required error={errors.department}>
-        <Dropdown label="요청부서" value={department} options={DEPARTMENTS} onSelect={setDepartment} separatorBefore="기타" />
-      </Field>
+        <Section n="03" title="일정" className="order-3">
+          <Field label="완료 희망일자" required error={errors.dueDate}>
+            <div className="flex w-full flex-col items-center gap-3 lg:items-start">
+              <GlassDateReel mode="date" locale="ko-KR" min={today} value={dueDate} onValueChange={(v) => setDueDate(v ?? '')} aria-label="완료 희망일자" />
+              {dueDate && <span className="px-2 text-[15px] font-medium text-neutral-800">{withWeekday(dueDate)}</span>}
+            </div>
+          </Field>
+        </Section>
 
-      <Field label="요청내용" required error={errors.requestType}>
-        <Dropdown label="요청내용" value={requestType} options={REQUEST_TYPES} onSelect={pickType} separatorBefore="기타" />
-      </Field>
-
-      <Field label="상세 요청내용">
-        <div className={`${glassCard} flex flex-col gap-5 p-4 sm:p-5`}>
-          <GlassTabs aria-label="상세 요청내용 탭" orientation="vertical" className="w-full" value={tab} onValueChange={setTab} options={TABS} />
-          {requestType && tab !== activeTab && <p className="text-sm text-neutral-600">선택한 요청내용과 다른 탭이에요. 전송에는 포함되지 않아요.</p>}
-          {FIELDS[tab].map((f) => (
-            <Field key={`${tab}.${f.key}`} label={f.label} required={tab === activeTab && !!requestType} error={tab === activeTab ? errors[`d.${f.key}`] : undefined}>
-              {f.long ? (
-                <textarea rows={5} className={`${glassText} resize-y`} value={shown[f.key]} onChange={(e) => setValue(f.key, e.target.value)} />
-              ) : (
-                <ShortField
-                  label={f.label}
-                  placeholder={f.placeholder}
-                  layers={SEARCH_LAYERS[f.key]}
-                  onChange={(v) => setValue(f.key, v)}
-                />
-              )}
-            </Field>
-          ))}
+        {/* 모바일은 하단 고정 바, lg에서는 좌측 열 안의 일반 요소 (같은 버튼 하나) */}
+        <div className="fixed inset-x-0 bottom-0 z-30 order-5 flex flex-col gap-2 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg:static lg:z-auto lg:p-0">
+          {submitError && <p role="alert" className="text-sm text-rose-600 self-center text-center rounded-full bg-white/90 px-3 py-1 shadow-sm lg:rounded-none lg:bg-transparent lg:p-0 lg:shadow-none">{submitError}</p>}
+          {Object.keys(errors).length > 0 && <p role="alert" className="text-sm text-rose-600 self-center text-center rounded-full bg-white/90 px-3 py-1 shadow-sm lg:rounded-none lg:bg-transparent lg:p-0 lg:shadow-none">필수 항목을 확인해 주세요.</p>}
+          <GlassButton size="lg" className="w-full" disabled={submitting} onClick={(e) => validate() && open(e.currentTarget)}>
+            {submitting ? '전송 중...' : '요청하기'}
+          </GlassButton>
         </div>
-      </Field>
+      </div>
 
-      <Field label="완료 희망일자" required error={errors.dueDate}>
-        <div className="flex flex-col items-start gap-3">
-          <GlassDateReel mode="date" locale="ko-KR" min={today} value={dueDate} onValueChange={(v) => setDueDate(v ?? '')} aria-label="완료 희망일자" />
-          {dueDate && <span className="px-2 text-[15px] font-medium text-neutral-800">{withWeekday(dueDate)}</span>}
-        </div>
-      </Field>
-
-      <Field label="파일첨부">
-        <label
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={(e) => {
-            e.preventDefault()
-            addFiles(e.dataTransfer.files)
-          }}
-          className={`${glassCard} flex cursor-pointer flex-col items-center gap-2 border-dashed px-4 py-8 text-center text-sm text-neutral-700 focus-within:ring-2 focus-within:ring-[#3291FF]`}
-        >
-          <FileUp className="size-6" />
-          <span>파일을 끌어다 놓거나 눌러서 선택하세요</span>
-          <span className="text-xs text-neutral-500">파일당 최대 50MB, 전체 합계 50MB</span>
-          <input
-            type="file"
-            multiple
-            className="sr-only"
-            onChange={(e) => {
-              addFiles(e.target.files)
-              e.target.value = '' // 같은 파일을 다시 고를 수 있게 비운다
-            }}
-          />
-        </label>
-        {fileError && <p role="alert" className="text-sm whitespace-pre-line text-rose-600">{fileError}</p>}
-        {files.length > 0 && (
-          <ul className="flex flex-col gap-2">
-            {files.map((f, i) => (
-              <li key={`${f.name}-${i}`} className="flex items-center justify-between gap-3 rounded-2xl border border-white/60 bg-white/45 px-4 py-2 text-sm backdrop-blur-xl">
-                <span className="min-w-0 truncate">{f.name} <span className="text-neutral-500">({mb(f.size)})</span></span>
-                <button type="button" aria-label={`${f.name} 삭제`} className="shrink-0 rounded-full p-1 hover:bg-black/10" onClick={() => setFiles(files.filter((_, j) => j !== i))}>
-                  <X className="size-4" />
-                </button>
-              </li>
+      <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-8">
+        <Section n="02" title="상세 요청내용" className="order-2">
+          <div className={`${glassCard} flex flex-col gap-5 p-4 sm:p-5`}>
+            <GlassTabs aria-label="상세 요청내용 탭" orientation={isWide ? 'horizontal' : 'vertical'} className="w-full" value={tab} onValueChange={setTab} options={TABS} />
+            {requestType && tab !== activeTab && <p className="text-sm text-neutral-600">선택한 요청내용과 다른 탭이에요. 전송에는 포함되지 않아요.</p>}
+            {FIELDS[tab].map((f) => (
+              <Field key={`${tab}.${f.key}`} label={f.label} required={tab === activeTab && !!requestType} error={tab === activeTab ? errors[`d.${f.key}`] : undefined}>
+                {f.long ? (
+                  <textarea rows={6} className={`${glassText} resize-y lg:min-h-64`} value={shown[f.key]} onChange={(e) => setValue(f.key, e.target.value)} />
+                ) : (
+                  <ShortField label={f.label} placeholder={f.placeholder} layers={SEARCH_LAYERS[f.key]} onChange={(v) => setValue(f.key, v)} />
+                )}
+              </Field>
             ))}
-          </ul>
-        )}
-      </Field>
+          </div>
+        </Section>
 
-      {submitError && <p role="alert" className="text-sm text-rose-600">{submitError}</p>}
-      {Object.keys(errors).length > 0 && <p role="alert" className="text-sm text-rose-600">필수 항목을 확인해 주세요.</p>}
-      <GlassButton size="lg" className="w-full" disabled={submitting} onClick={(e) => validate() && open(e.currentTarget)}>
-        {submitting ? '전송 중...' : '요청하기'}
-      </GlassButton>
+        <Section n="04" title="파일첨부" className="order-4">
+          <label
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault()
+              addFiles(e.dataTransfer.files)
+            }}
+            className={`${glassCard} flex cursor-pointer flex-col items-center gap-2 border-dashed px-4 py-8 text-center text-sm text-neutral-700 focus-within:ring-2 focus-within:ring-[#3291FF]`}
+          >
+            <FileUp className="size-6" />
+            <span>파일을 끌어다 놓거나 눌러서 선택하세요</span>
+            <span className="text-xs text-neutral-500">파일당 최대 50MB, 전체 합계 50MB</span>
+            <input
+              type="file"
+              multiple
+              className="sr-only"
+              onChange={(e) => {
+                addFiles(e.target.files)
+                e.target.value = '' // 같은 파일을 다시 고를 수 있게 비운다
+              }}
+            />
+          </label>
+          {fileError && <p role="alert" className="text-sm whitespace-pre-line text-rose-600">{fileError}</p>}
+          {files.length > 0 && (
+            <ul className="flex flex-col gap-2">
+              {files.map((f, i) => (
+                <li key={`${f.name}-${i}`} className="flex items-center justify-between gap-3 rounded-2xl border border-white/60 bg-white/45 px-4 py-2 text-sm backdrop-blur-xl">
+                  <span className="min-w-0 truncate">{f.name} <span className="text-neutral-500">({mb(f.size)})</span></span>
+                  <button type="button" aria-label={`${f.name} 삭제`} className="shrink-0 rounded-full p-1 hover:bg-black/10" onClick={() => setFiles(files.filter((_, j) => j !== i))}>
+                    <X className="size-4" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
+      </div>
     </div>
   )
 }
@@ -300,7 +339,7 @@ function RequestForm({ onDone }: { onDone: () => void }) {
 export default function App() {
   const [done, setDone] = useState(false)
   return (
-    <div className="relative min-h-dvh overflow-hidden">
+    <div className="relative min-h-dvh overflow-x-clip">
       {/* 회색 바탕 + 격자 (유리 굴절이 보이도록 선을 남겨 둔다) */}
       <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 bg-[#e9eaec]">
         <div
@@ -311,8 +350,10 @@ export default function App() {
           }}
         />
       </div>
-      <main className="mx-auto w-full max-w-[640px] px-4 py-10 sm:py-16">
-        <div className={`${glassCard} p-5 sm:p-8`}>
+      <main className={`mx-auto w-full px-3 pt-6 pb-36 sm:px-4 lg:px-6 lg:py-12 ${done ? 'max-w-[560px] lg:pt-24' : 'max-w-[1120px]'}`}>
+        {/* 카드 blur는 형제 레이어로 분리: backdrop-filter가 조상에 있으면 position:fixed 하단 바가 카드 기준으로 붙는다 */}
+        <div className={`${glassCard.replace('backdrop-blur-2xl', '')} relative isolate p-5 lg:p-10`}>
+          <div aria-hidden className="absolute inset-0 -z-10 rounded-[28px] backdrop-blur-2xl" />
           {done ? (
             <div className="flex flex-col items-center gap-5 py-10 text-center">
               <CheckCircle2 className="size-14 text-emerald-600" />
@@ -324,10 +365,15 @@ export default function App() {
             </div>
           ) : (
             <>
-              <h1 className="mb-1 text-2xl font-bold">업무 요청서</h1>
-              <p className="mb-8 text-sm text-neutral-600">
-                <span className="text-rose-500">*</span> 표시는 필수 항목이에요.
-              </p>
+              <header className="mb-8 flex flex-col gap-1 lg:mb-10 lg:flex-row lg:items-end lg:justify-between">
+                <div>
+                  <h1 className="text-xl font-bold lg:text-3xl">업무 요청서</h1>
+                  <p className="mt-1 text-sm text-neutral-600">요청 내용을 작성해 주시면 확인 후 진행해 드려요.</p>
+                </div>
+                <p className="text-sm text-neutral-600">
+                  <span className="text-rose-500">*</span> 표시는 필수 항목이에요.
+                </p>
+              </header>
               <RequestForm onDone={() => setDone(true)} />
             </>
           )}
