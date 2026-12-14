@@ -13,7 +13,7 @@
 
 // Dropbox 기준 경로 (로컬 ~/Library/CloudStorage/Dropbox 가 Dropbox 루트 '/')
 const REQUEST_DIR = '/Obsidian/SiNSRA2/03 - Work/06 - Work Reqeust'
-const ATTACH_DIR = REQUEST_DIR + '/Attach'
+const ATTACH_DIR = REQUEST_DIR + '/_attachments'
 const VAULT_ROOT = '/Obsidian/SiNSRA2/' // 노트 안 위키링크는 볼트 기준 경로로 쓴다
 
 const MAX_FILES = 20
@@ -48,7 +48,7 @@ function uploadLinks_(body) {
   if (!names.length) throw new Error('첨부파일이 없습니다')
   if (names.length > MAX_FILES) throw new Error('첨부파일은 최대 ' + MAX_FILES + '개입니다')
 
-  const reqId = newReqId_()
+  const reqId = attachFolder_(body.name) // 첨부 폴더명 = 'YYYY-MM-DD HHmm 요청자'
   const finalNames = uniqueNames_(names.map(safeName_))
   const uploads = finalNames.map(function (name) {
     const res = dropbox_('https://api.dropboxapi.com/2/files/get_temporary_upload_link', {
@@ -79,7 +79,7 @@ function validate_(b) {
     return s
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.dueDate))) throw new Error('완료 희망일자 형식이 잘못됐습니다')
-  if (b.reqId && !/^\d{8}-\d{6}-[a-z0-9]{4}$/.test(String(b.reqId))) throw new Error('reqId 형식이 잘못됐습니다')
+  if (b.reqId && (!/^\d{4}-\d{2}-\d{2} \d{4} \S/.test(String(b.reqId)) || safeName_(b.reqId) !== String(b.reqId))) throw new Error('reqId 형식이 잘못됐습니다')
 
   const detail = {}
   Object.keys(b.detail || {}).slice(0, 10).forEach(function (k) {
@@ -107,17 +107,17 @@ function buildNote_(p, now) {
   const lines = [
     '---',
     '참고: 진행예정 । 일정진행 । 진행완료',
-    '진행상태: 진행예정',
+    '진행상태: 요청접수', // 볼트 Status Auto Move 규칙에 없는 값이라 06 폴더에 남는다 (진행예정으로 바꾸면 01 - Project로 이동)
     '시작: ' + kst_(now, "yyyy-MM-dd'T'HH:mm:ss"),
     '종료: ' + p.dueDate + 'T18:00:00',
     '설명: ' + q('👉 ' + p.department + ' । ' + p.requestType + ' 요청'),
-    '캘린더선택: []',
+    '캘린더선택:',
+    '  - Reqeust',
     'tags:',
     '  - 업무',
     '  - 업무요청',
     '커버:',
     '상위업무:',
-    '  - "[[🠶ㅤ스미스 업무 । 최상위 노트]]"',
     '연결노트:',
     '담당 및 관련자:',
     '  - ' + q(p.name),
@@ -147,10 +147,9 @@ function buildNote_(p, now) {
   return lines.join('\n') + '\n'
 }
 
-// 기존 업무 노트 규칙: 'YYYY-MM-DD । 제목.md'
+// 'YYYY-MM-DD । “홍길동” 의 요청업무.md' (곧은따옴표 " 는 옵시디언 파일명에 못 써서 둥근따옴표 사용)
 function noteFileName_(p, now) {
-  const title = ['업무요청', p.requestType, p.name].map(safeName_).join(' । ')
-  return kst_(now, 'yyyy-MM-dd') + ' । ' + title + '.md'
+  return kst_(now, 'yyyy-MM-dd') + ' । “' + safeName_(p.name) + '” 의 요청업무.md'
 }
 
 // 파일·위키링크에 못 쓰는 문자 제거
@@ -259,8 +258,33 @@ function kst_(date, fmt) {
   return Utilities.formatDate(date, 'Asia/Seoul', fmt)
 }
 
-function newReqId_() {
-  return kst_(new Date(), 'yyyyMMdd-HHmmss') + '-' + Math.random().toString(36).slice(2, 6).padEnd(4, '0')
+function attachFolderName_(name, now) {
+  const n = String(name == null ? '' : name).trim()
+  if (!n) throw new Error('이름 값이 없습니다')
+  return kst_(now, 'yyyy-MM-dd HHmm') + ' ' + safeName_(n)
+}
+
+// 같은 사람이 같은 분에 두 번 보내면 ' (2)' 를 붙여 폴더를 나눈다 (파일명 충돌 방지)
+function attachFolder_(name) {
+  const base = attachFolderName_(name, new Date())
+  for (let i = 1; i < 10; i++) {
+    const folder = i === 1 ? base : base + ' (' + i + ')'
+    if (!dropboxExists_(ATTACH_DIR + '/' + folder)) return folder
+  }
+  throw new Error('첨부 폴더를 만들 수 없습니다')
+}
+
+function dropboxExists_(path) {
+  const res = UrlFetchApp.fetch('https://api.dropboxapi.com/2/files/get_metadata', {
+    method: 'post',
+    contentType: 'application/json',
+    headers: { Authorization: 'Bearer ' + accessToken_() },
+    payload: JSON.stringify({ path: path }),
+    muteHttpExceptions: true,
+  })
+  if (res.getResponseCode() === 200) return true
+  if (res.getResponseCode() === 409 && res.getContentText().indexOf('not_found') >= 0) return false
+  throw new Error('Dropbox 오류 ' + res.getResponseCode() + ' ' + res.getContentText().slice(0, 300))
 }
 
 function asciiJson_(obj) {

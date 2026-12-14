@@ -4,7 +4,8 @@
 - `Code.gs`, `submit.ts`, `selftest.cjs`는 커밋 `9f11e63`으로 이미 푸시됐다.
 - `submit.ts`의 `GAS_URL`이 아직 `REPLACE_ME`라서 **라이브 폼은 지금 전송하면 실패 문구가 뜬다.**
   ‣ 아래 1~6단계를 끝내면 해결된다.
-- 볼트에 `06 - Work Reqeust/Attach` 폴더는 만들어 두었다.
+- 볼트에 `06 - Work Reqeust/_attachments` 폴더는 만들어 두었다.
+- 새 노트는 진행상태 `요청접수`로 만든다. 볼트 플러그인(SINS । Status Auto Move)이 `진행예정`으로 바뀐 03 - Work 노트를 `01 - Project`로 옮기기 때문이다.
 ## 1. Dropbox 앱 만들기
 1. https://www.dropbox.com/developers/apps → **Create app**
 2. API : **Scoped access**, 접근 범위 : **Full Dropbox**
@@ -38,8 +39,8 @@
 ## 5. 폼 연결과 로컬 테스트
 1. `src/lib/submit.ts`의 `GAS_URL`을 4단계 주소로 바꾸기
 2. `npm run dev`로 폼을 열고 아래 3건을 차례로 전송
-   - 첨부 없이 전송 → 볼트에 `YYYY-MM-DD । 업무요청 । <요청내용> । <이름>.md` 노트가 생기고 Gmail 알림이 온다
-   - 이미지 1개 첨부 → `Attach/<요청ID>/`에 파일이 올라가고 노트에 미리보기(`![[...]]`)가 보인다
+   - 첨부 없이 전송 → 볼트에 `YYYY-MM-DD । “<이름>” 의 요청업무.md` 노트가 생기고 Gmail 알림이 온다
+   - 이미지 1개 첨부 → `_attachments/<YYYY-MM-DD HHmm 요청자>/`에 파일이 올라가고 노트에 미리보기(`![[...]]`)가 보인다
    - 같은 이름 파일 2개 첨부 → 두 번째 파일이 `이름 (2).확장자`로 저장된다
 3. 노트 속성(진행상태 `진행예정`, 시작, 종료, 담당 및 관련자)이 옵시디언에서 정상으로 보이는지 확인
 - 실패하면 Apps Script **실행** 메뉴의 로그에서 오류 문구를 먼저 본다.
@@ -55,11 +56,12 @@
 ## 문제 해결
 - `Dropbox 토큰 갱신 실패` : App key, secret, refresh token 중 하나가 틀렸다. 3단계를 다시 한다.
 - `Dropbox 오류 401` 또는 `missing_scope` : 1단계 권한을 저장하지 않았다. 권한을 저장한 뒤 3단계를 다시 한다.
+  ‣ 다시 한 뒤에도 속성에 `DROPBOX_AUTH_CODE`가 남아 있으면 `step2_saveRefreshToken`이 실행되지 않은 것이다.
 - `Dropbox 오류 409 path/not_found` : 볼트 경로가 다르다. `Code.gs` 맨 위 `REQUEST_DIR`를 확인한다.
 - 첨부 업로드만 실패 : 브라우저 개발자도구 Network 탭에서 `content.dropboxapi.com` 요청의 오류를 확인한다.
 - `요청이 너무 많습니다` : 시간당 30건 제한(`RATE_LIMIT`)에 걸렸다. 1시간 뒤 풀린다.
 ## 동작 방식
-1. 첨부파일이 있으면 `uploadLinks` → Dropbox 임시 업로드 링크(1시간 유효) 발급 → 브라우저가 `Attach/<요청ID>/`에 직접 업로드
+1. 첨부파일이 있으면 `uploadLinks` → Dropbox 임시 업로드 링크(1시간 유효) 발급 → 브라우저가 `_attachments/<YYYY-MM-DD HHmm 요청자>/`에 직접 업로드
 2. `submit` → 업무일정 템플릿 속성으로 노트 생성 → Gmail 알림
 ## 주의
 - 웹앱이 공개 주소라 누구나 호출할 수 있다. 시간당 30건 제한과 입력 길이 제한만 걸려 있다.

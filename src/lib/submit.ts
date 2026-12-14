@@ -10,7 +10,7 @@ export type RequestPayload = {
 }
 
 // Apps Script 웹앱 배포 URL (apps-script/SETUP.md 4단계에서 받은 /exec 주소)
-const GAS_URL = 'https://script.google.com/macros/s/REPLACE_ME/exec'
+const GAS_URL = 'https://script.google.com/macros/s/AKfycbz9mRvjSOgDkSTuhK33qAg4N4Wrvt6SBV28fxoCu69Pia7W4adpXa7gdFyiAyFLtMy9kw/exec'
 
 // text/plain 으로 보내야 CORS 사전요청(OPTIONS)이 생기지 않는다 (Apps Script는 OPTIONS 미지원)
 async function callScript<T>(body: unknown): Promise<T> {
@@ -27,7 +27,7 @@ export async function submitRequest(payload: RequestPayload): Promise<void> {
 
   if (files.length) {
     // 1) 임시 업로드 링크를 받아 브라우저에서 Dropbox로 직접 올린다
-    const r = await callScript<{ reqId: string; uploads: { name: string; link: string }[] }>({ action: 'uploadLinks', files: files.map((f) => f.name) })
+    const r = await callScript<{ reqId: string; uploads: { name: string; link: string }[] }>({ action: 'uploadLinks', name: rest.name, files: files.map((f) => f.name) })
     await Promise.all(
       r.uploads.map(async (u, i) => {
         const res = await fetch(u.link, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: files[i] })
