@@ -1,0 +1,12 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Pretendard", system-ui, sans-serif;
+}
+
+html {
+  font-family: var(--font-sans);
+  /* 회색 바탕 + 격자는 App에서 그린다 (html은 같은 회색으로 맞춤) */
+  background: #e9eaec;
+  color: #1c1c28;
+}
