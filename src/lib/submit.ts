@@ -9,8 +9,35 @@ export type RequestPayload = {
   files: File[]
 }
 
-// 백엔드(Apps Script + Dropbox 임시 업로드 링크)가 이 스텁을 대체한다.
+// Apps Script 웹앱 배포 URL (apps-script/SETUP.md 4단계에서 받은 /exec 주소)
+const GAS_URL = 'https://script.google.com/macros/s/REPLACE_ME/exec'
+
+// text/plain 으로 보내야 CORS 사전요청(OPTIONS)이 생기지 않는다 (Apps Script는 OPTIONS 미지원)
+async function callScript<T>(body: unknown): Promise<T> {
+  const res = await fetch(GAS_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
+  const data = await res.json()
+  if (!data.ok) throw new Error(data.error || '전송 실패')
+  return data as T
+}
+
 export async function submitRequest(payload: RequestPayload): Promise<void> {
-  console.log('[submitRequest]', { ...payload, files: payload.files.map((f) => ({ name: f.name, size: f.size })) })
-  await new Promise((resolve) => setTimeout(resolve, 1200))
+  const { files, ...rest } = payload
+  let reqId: string | undefined
+  let names: string[] = []
+
+  if (files.length) {
+    // 1) 임시 업로드 링크를 받아 브라우저에서 Dropbox로 직접 올린다
+    const r = await callScript<{ reqId: string; uploads: { name: string; link: string }[] }>({ action: 'uploadLinks', files: files.map((f) => f.name) })
+    await Promise.all(
+      r.uploads.map(async (u, i) => {
+        const res = await fetch(u.link, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: files[i] })
+        if (!res.ok) throw new Error(`${files[i].name} 업로드 실패`)
+      }),
+    )
+    reqId = r.reqId
+    names = r.uploads.map((u) => u.name)
+  }
+
+  // 2) 노트 생성 + 알림 메일
+  await callScript({ action: 'submit', ...rest, reqId, files: names })
 }

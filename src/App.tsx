@@ -70,10 +70,10 @@ const glassCard = 'rounded-[28px] border border-white/60 bg-white/40 shadow-[0_8
 const fieldLook = 'rounded-3xl border border-white/70 bg-linear-to-b from-white/70 to-white/35 backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.9),inset_0_-1px_0_rgba(0,0,0,0.04)] focus-within:ring-2 focus-within:ring-[#3291FF]'
 const glassText = `w-full ${fieldLook} px-4 py-3 text-[16px] text-neutral-900 outline-none placeholder:text-neutral-500`
 
-function Field({ label, required, error, children }: { label: string; required?: boolean; error?: string; children: React.ReactNode }) {
+function Field({ label, required, error, className = '', children }: { label: string; required?: boolean; error?: string; className?: string; children: React.ReactNode }) {
   const numbered = /^(\d+\.)\s+(.*)$/.exec(label)
   return (
-    <div className="flex flex-col gap-2">
+    <div className={`flex flex-col gap-2 ${className}`}>
       {/* "1. ..." 같은 번호 라벨은 줄바꿈 시 번호 뒤 첫 글자 위치에 맞춰 들여쓴다 */}
       <div className="flex gap-1 text-[15px] font-semibold text-neutral-800">
         {numbered && <span className="shrink-0">{numbered[1]}</span>}
@@ -305,7 +305,7 @@ function RequestForm({ onDone }: { onDone: () => void }) {
   // 좌/우 래퍼는 모바일에서 contents라 자식들이 한 열로 합쳐지고 order로 순서를 맞춘다 (같은 트리, CSS만 전환)
   return (
     <div className="flex flex-col gap-8 lg:grid lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)] lg:gap-10">
-      <div className="contents lg:sticky lg:top-8 lg:flex lg:flex-col lg:gap-8 lg:self-start">
+      <div className="contents lg:flex lg:flex-col lg:gap-8">
         <Section n="01" title="요청 정보" className="order-1">
           <Field label="이름" required error={errors.name}>
             <ShortField label="이름" placeholder="이름을 입력하세요" layers={SEARCH_LAYERS.name} onChange={setName} />
@@ -324,28 +324,22 @@ function RequestForm({ onDone }: { onDone: () => void }) {
               <GlassDateReel className="shrink-0" mode="date" locale="ko-KR" min={today} value={dueDate} onValueChange={(v) => setDueDate(v ?? '')} aria-label="완료 희망일자" />
               <DueCalendar value={dueDate} onPick={setDueDate} />
             </div>
+            <p className="px-1 text-[13px] leading-relaxed break-keep text-neutral-500">
+              특정 일자를 희망하시더라도 업무의 내용과 담당자의 스케쥴에 따라 일정은 유동적으로 변동될 수 있으며 이 경우 일정이 조정될 수 있습니다.
+            </p>
           </Field>
         </Section>
-
-        {/* 모바일은 하단 고정 바, lg에서는 좌측 열 안의 일반 요소 (같은 버튼 하나) */}
-        <div className="fixed inset-x-0 bottom-0 z-30 order-5 flex flex-col gap-2 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg:static lg:z-auto lg:p-0">
-          {submitError && <p role="alert" className="text-sm text-rose-600 self-center text-center rounded-full bg-white/90 px-3 py-1 shadow-sm lg:rounded-none lg:bg-transparent lg:p-0 lg:shadow-none">{submitError}</p>}
-          {Object.keys(errors).length > 0 && <p role="alert" className="text-sm text-rose-600 self-center text-center rounded-full bg-white/90 px-3 py-1 shadow-sm lg:rounded-none lg:bg-transparent lg:p-0 lg:shadow-none">필수 항목을 확인해 주세요.</p>}
-          <GlassButton size="lg" className="w-full" disabled={submitting} onClick={(e) => validate() && open(e.currentTarget)}>
-            {submitting ? '전송 중...' : '요청하기'}
-          </GlassButton>
-        </div>
       </div>
 
       <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-8">
-        <Section n="02" title="상세 요청내용" className="order-2">
-          <div className={`${glassCard} flex flex-col gap-5 p-4 sm:p-5`}>
+        <Section n="02" title="상세 요청내용" className="order-2 lg:flex-1">
+          <div className={`${glassCard} flex flex-col gap-5 p-4 sm:p-5 lg:flex-1`}>
             <GlassTabs aria-label="상세 요청내용 탭" orientation={isWide ? 'horizontal' : 'vertical'} className="w-full" value={tab} onValueChange={setTab} options={TABS} />
             {requestType && tab !== activeTab && <p className="text-sm text-neutral-600">선택한 요청내용과 다른 탭이에요. 전송에는 포함되지 않아요.</p>}
             {FIELDS[tab].map((f) => (
-              <Field key={`${tab}.${f.key}`} label={f.label} required={tab === activeTab && !!requestType} error={tab === activeTab ? errors[`d.${f.key}`] : undefined}>
+              <Field key={`${tab}.${f.key}`} className={f.long ? 'lg:min-h-0 lg:flex-1' : ''} label={f.label} required={tab === activeTab && !!requestType} error={tab === activeTab ? errors[`d.${f.key}`] : undefined}>
                 {f.long ? (
-                  <textarea rows={6} className={`${glassText} resize-y lg:min-h-64`} value={shown[f.key]} onChange={(e) => setValue(f.key, e.target.value)} />
+                  <textarea rows={6} className={`${glassText} resize-y lg:min-h-28 lg:flex-[1_1_7rem]`} value={shown[f.key]} onChange={(e) => setValue(f.key, e.target.value)} />
                 ) : (
                   <ShortField label={f.label} placeholder={f.placeholder} layers={SEARCH_LAYERS[f.key]} onChange={(v) => setValue(f.key, v)} />
                 )}
@@ -390,6 +384,15 @@ function RequestForm({ onDone }: { onDone: () => void }) {
             </ul>
           )}
         </Section>
+
+        {/* 모바일은 하단 고정 바, lg에서는 우측 열 04 아래의 일반 요소(파일첨부 박스와 같은 폭) (같은 버튼 하나) */}
+        <div className="fixed inset-x-0 bottom-0 z-30 order-5 flex flex-col gap-2 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg:static lg:z-auto lg:p-0">
+          {submitError && <p role="alert" className="text-sm text-rose-600 self-center text-center rounded-full bg-white/90 px-3 py-1 shadow-sm lg:rounded-none lg:bg-transparent lg:p-0 lg:shadow-none">{submitError}</p>}
+          {Object.keys(errors).length > 0 && <p role="alert" className="text-sm text-rose-600 self-center text-center rounded-full bg-white/90 px-3 py-1 shadow-sm lg:rounded-none lg:bg-transparent lg:p-0 lg:shadow-none">필수 항목을 확인해 주세요.</p>}
+          <GlassButton size="lg" className="w-full" disabled={submitting} onClick={(e) => validate() && open(e.currentTarget)}>
+            {submitting ? '전송 중...' : '요청하기'}
+          </GlassButton>
+        </div>
       </div>
     </div>
   )
