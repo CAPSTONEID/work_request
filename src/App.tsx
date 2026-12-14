@@ -322,11 +322,14 @@ function RequestForm({ onDone }: { onDone: () => void }) {
           <Field label="완료 희망일자" required error={errors.dueDate}>
             <div className={`${glassCard} flex items-start gap-2 p-2`}>
               <GlassDateReel className="shrink-0" mode="date" locale="ko-KR" min={today} value={dueDate} onValueChange={(v) => setDueDate(v ?? '')} aria-label="완료 희망일자" />
-              <DueCalendar value={dueDate} onPick={setDueDate} />
+              {/* 달력 날짜 바로 아래(카드 안 흰 영역)에 일정 안내 문구를 둔다 */}
+              <div className="flex min-w-0 flex-1 flex-col gap-2">
+                <DueCalendar value={dueDate} onPick={setDueDate} />
+                <p className="px-1 text-[11px] leading-snug break-keep text-neutral-500">
+                  특정 일자를 희망하시더라도 업무의 내용과 담당자의 스케쥴에 따라 일정은 유동적으로 변동될 수 있으며 이 경우 일정이 조정될 수 있습니다.
+                </p>
+              </div>
             </div>
-            <p className="px-1 text-[13px] leading-relaxed break-keep text-neutral-500">
-              특정 일자를 희망하시더라도 업무의 내용과 담당자의 스케쥴에 따라 일정은 유동적으로 변동될 수 있으며 이 경우 일정이 조정될 수 있습니다.
-            </p>
           </Field>
         </Section>
       </div>
