@@ -1,3 +1,4 @@
+// shortcut: locally patched (search "patched(lens-clip)"); reinstalling the kit overwrites this, re-apply the patch.
 import { useEffect, useRef } from 'react'
 
 import { drawAround } from './dom-snapshot'
@@ -329,7 +330,9 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
         // The optics follow the lens's own height, so they scale as it changes size.
         const unit = (mh.x / OPTION_UNITS) * s
         const swell = 1 + TRAVEL_H * p
-        const hx = (mw.x / 2) * (1 + TRAVEL_W * p) * s
+        // patched(lens-clip): keep the swollen lens inside its canvas (padX on each side). A wide option
+        // (vertical tabs on a phone) grew past it, the canvas cut the round ends and they showed square.
+        const hx = Math.max(0.5, Math.min((mw.x / 2) * (1 + TRAVEL_W * p) * s, mx.x + padX - 1, root.offsetWidth - mx.x + padX - 1))
         const hy = (mh.x / 2) * swell * s
         const bevel = lerp(OPTION_UNITS * 0.42, 62 * OPTICS, pc)
         const pill = target.r === null

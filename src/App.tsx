@@ -334,7 +334,7 @@ function RequestForm({ onDone }: { onDone: () => void }) {
       <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-8">
         <Section n="02" title="상세 요청내용" className="order-2 lg:flex-1">
           <div className={`${glassCard} flex flex-col gap-5 p-4 sm:p-5 lg:flex-1`}>
-            <GlassTabs aria-label="상세 요청내용 탭" orientation={isWide ? 'horizontal' : 'vertical'} className="w-full" value={tab} onValueChange={setTab} options={TABS} />
+            <GlassTabs aria-label="상세 요청내용 탭" orientation={isWide ? 'horizontal' : 'vertical'} className="w-full justify-center" value={tab} onValueChange={setTab} options={TABS} />
             {requestType && tab !== activeTab && <p className="text-sm text-neutral-600">선택한 요청내용과 다른 탭이에요. 전송에는 포함되지 않아요.</p>}
             {FIELDS[tab].map((f) => (
               <Field key={`${tab}.${f.key}`} className={f.long ? 'lg:min-h-0 lg:flex-1' : ''} label={f.label} required={tab === activeTab && !!requestType} error={tab === activeTab ? errors[`d.${f.key}`] : undefined}>
